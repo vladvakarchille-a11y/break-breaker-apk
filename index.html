@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Break Breaker — Jeu d'arcade HTML5</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    height: 100%;
+    background: radial-gradient(ellipse at center, #1a1a3e 0%, #0a0a1a 70%);
+    font-family: 'Segoe UI', Arial, sans-serif;
+    color: #fff;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
+  }
+  h1 {
+    font-size: clamp(20px, 4vw, 34px);
+    letter-spacing: 4px;
+    margin-bottom: 10px;
+    background: linear-gradient(90deg, #ff6b6b, #feca57, #48dbfb, #1dd1a1);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    text-shadow: 0 0 30px rgba(72, 219, 251, .25);
+  }
+  #cadre {
+    position: relative;
+    border-radius: 12px;
+    box-shadow: 0 0 40px rgba(72, 219, 251, .25), 0 0 100px rgba(255, 107, 107, .12);
+    overflow: hidden;
+    line-height: 0;
+  }
+  canvas { display: block; background: #0d0d22; cursor: none; }
+  #infos {
+    margin-top: 10px;
+    font-size: 13px;
+    color: #8b8bb5;
+    letter-spacing: 1px;
+    text-align: center;
+  }
+  #infos b { color: #feca57; }
+
+  /* ---------- Hero : bouton de téléchargement Android ---------- */
+  .hero {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 8px;
+  }
+  .hero h1 { margin-bottom: 0; }
+  #btn-android {
+    display: inline-flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 30px;
+    background: linear-gradient(135deg, #2fce6f 0%, #23a455 100%);
+    border-radius: 50px;
+    text-decoration: none;
+    box-shadow: 0 6px 18px rgba(46, 204, 113, 0.35), 0 2px 4px rgba(0, 0, 0, 0.3);
+    transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+    -webkit-tap-highlight-color: transparent;
+    cursor: pointer;
+  }
+  #btn-android:hover,
+  #btn-android:focus-visible {
+    transform: translateY(-2px);
+    filter: brightness(1.06);
+    box-shadow: 0 10px 26px rgba(46, 204, 113, 0.5), 0 4px 8px rgba(0, 0, 0, 0.3);
+  }
+  #btn-android:focus-visible { outline: 3px solid #feca57; outline-offset: 3px; }
+  #btn-android:active { transform: translateY(0); filter: brightness(0.98); }
+  #btn-android .btn-texte {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  #btn-android .titre {
+    color: #fff;
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+  }
+  #btn-android .sous-titre {
+    color: rgba(255, 255, 255, 0.85);
+    font-size: 12.5px;
+    margin-top: 2px;
+    white-space: nowrap;
+  }
+  @media (max-width: 520px) {
+    #btn-android { padding: 10px 18px; gap: 10px; }
+    #btn-android .titre { font-size: 15px; }
+    #btn-android .sous-titre { font-size: 11px; }
+  }
+</style>
+</head>
+<body>
+  <header class="hero">
+    <h1> BREAK BREAKER </h1>
+    <a id="btn-android" href="BreakBreaker.apk" download="BreakBreaker.apk"
+       aria-label="Télécharger Break Breaker pour Android (APK gratuit)">
+      <svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true">
+        <g stroke="#fff" stroke-width="1.6" stroke-linecap="round">
+          <line x1="6.8" y1="4.6" x2="5.2" y2="2.4"/>
+          <line x1="17.2" y1="4.6" x2="18.8" y2="2.4"/>
+        </g>
+        <path d="M4.6 10.2a7.4 7.4 0 0 1 14.8 0z" fill="#fff"/>
+        <circle cx="9.3" cy="7.6" r="1.15" fill="#23a455"/>
+        <circle cx="14.7" cy="7.6" r="1.15" fill="#23a455"/>
+      </svg>
+      <span class="btn-texte">
+        <span class="titre">Download for Android</span>
+        <span class="sous-titre">Free Download – APK</span>
+      </span>
+    </a>
+  </header>
+  <div id="cadre"><canvas id="jeu" width="800" height="560"></canvas></div>
+  <p id="infos">
+    🖱️ Souris / 📱 Tactile / ⬅️ ➡️ Flèches pour déplacer la raquette —
+    <b>Espace</b> : lancer la balle — <b>P</b> : pause —
+    <b>− / +</b> : vitesse de la balle (boutons en bas à gauche ou clavier)
+  </p>
+
+<script>
+"use strict";
+/* =========================================================
+   BREAK BREAKER — HTML5 Canvas pur, aucune bibliothèque
+   ========================================================= */
+
+const canvas = document.getElementById('jeu');
+const ctx = canvas.getContext('2d');
+const L = canvas.width, H = canvas.height;
+
+/* ---------- Redimensionnement responsive ---------- */
+function ajuster() {
+  const marge = 40;
+  const echelle = Math.min((innerWidth - marge) / L, (innerHeight - 220) / H, 1);
+  canvas.style.width  = Math.floor(L * echelle) + 'px';
+  canvas.style.height = Math.floor(H * echelle) + 'px';
+}
+addEventListener('resize', ajuster); ajuster();
+
+/* ---------- Audio : effets sonores générés (Web Audio) ---------- */
+let audioCtx = null;
+function initAudio() {
+  if (!audioCtx) {
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+    catch (e) { audioCtx = null; }
+  }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+}
+function bip(freq, duree, type = 'square', volume = 0.08, glissando = 0) {
+  if (!audioCtx) return;
+  const t = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t);
+  if (glissando) osc.frequency.exponentialRampToValueAtTime(Math.max(30, freq + glissando), t + duree);
+  gain.gain.setValueAtTime(volume, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + duree);
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start(t); osc.stop(t + duree + 0.02);
+}
+const sons = {
+  raquette: () => bip(220, 0.08, 'square', 0.10, 60),
+  mur:     () => bip(160, 0.05, 'triangle', 0.06),
+  brique:  () => bip(520 + Math.random() * 200, 0.09, 'square', 0.07, -200),
+  vie:     () => { bip(300, 0.25, 'sawtooth', 0.09, -220); },
+  gagne:   () => { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => bip(f, 0.18, 'square', 0.08), i * 110)); },
+  niveau:  () => { [392, 523, 659].forEach((f, i) => setTimeout(() => bip(f, 0.12, 'triangle', 0.08), i * 90)); }
+};
+
+/* ---------- État du jeu ---------- */
+const etats = { MENU: 0, JEU: 1, PAUSE: 2, GAGNE: 3, PERDU: 4 };
+let etat = etats.MENU;
+
+let score = 0, vies = 3, niveau = 1, meilleurScore = 0;
+let secousses = 0;                       // tremblement d'écran
+let flashBrick = 0;                      // flash lumineux
+
+const raquette = { w: 110, h: 14, x: L / 2 - 55, y: H - 40, vitesse: 9, couleur: '#48dbfb' };
+const balle = { x: 0, y: 0, r: 8, dx: 0, dy: 0, vitesse: 5, collee: true, trainee: [] };
+let briques = [];
+let particules = [];
+let etoiles = [];
+
+/* Fond étoilé animé */
+for (let i = 0; i < 60; i++) {
+  etoiles.push({ x: Math.random() * L, y: Math.random() * H, r: Math.random() * 1.6 + 0.3, a: Math.random() });
+}
+
+/* ---------- Briques ---------- */
+const COULEURS = ['#ff6b6b', '#feca57', '#48dbfb', '#1dd1a1', '#a55eea'];
+const MARGE_G = 30, MARGE_H = 70;
+const HAUT_BRIQUE = 24;
+
+/* Motifs des 8 niveaux : 'X' = brique, '*' = brique renforcée (2 coups), '.' = vide */
+const MOTIFS = [
+  { nom: 'Classic', motif: ['XXXXXXXXXX', 'XXXXXXXXXX', 'XXXXXXXXXX', 'XXXXXXXXXX', 'XXXXXXXXXX'] },
+  { nom: 'Pyramid', motif: ['.....X.....', '....XXX....', '...XXXXX...', '..XXXXXXX..', '.XXXXXXXXX.', 'XXXXXXXXXXX'] },
+  { nom: 'Diamond', motif: ['....X....', '...XXX...', '..XXXXX..', '.XXXXXXX.', 'XXXXXXXXX', '.XXXXXXX.', '..XXXXX..', '...XXX...', '....X....'] },
+  { nom: 'Heart', motif: ['.XXXX...XXXX.', 'XXXXXX.XXXXXX', 'XXXXXXXXXXXXX', 'XXXXXXXXXXXXX', '.XXXXXXXXXXX.', '..XXXXXXXXX..', '...XXXXXXX...', '....XXXXX....', '.....XXX.....', '......X......'] },
+  { nom: 'Circle', motif: ['...XXXX...', '..XXXXXX..', '.XXXXXXXX.', 'XXXXXXXXXX', 'XXXXXXXXXX', 'XXXXXXXXXX', 'XXXXXXXXXX', '.XXXXXXXX.', '..XXXXXX..', '...XXXX...'] },
+  { nom: 'Spiral', motif: ['............', '.....XXXX...', '...XXX..XXX.', '..XX......XX', '..X..XXXX..X', '..X..X..X..X', '..X..XX.XX.X', '..X.....XX..', '..XX....X...', '...XXXXXX...', '............', '............'] },
+  { nom: 'Fortress', motif: ['*************', '***.......***', '***.......***', '***.......***', '*....XXX....*', '*....XXX....*', '*....XXX....*', '*...........*', '*...........*', '*****...*****'] },
+  { nom: 'Infinity', motif: ['.XXXXX.XXXXX.', '.X..XXXXX..X.', 'XX...XXX...XX', 'XX....X....XX', '.X...XXX...X.', '.X..XXXXX..X.', '.XXXXX.XXXXX.'] }
+];
+
+function creerBriques() {
+  briques = [];
+  const motif = MOTIFS[niveau - 1].motif;
+  const nbRangees = motif.length, nbColonnes = motif[0].length;
+  const largColonne = (L - MARGE_G * 2) / nbColonnes;
+  for (let r = 0; r < nbRangees; r++) {
+    for (let c = 0; c < nbColonnes; c++) {
+      const car = motif[r][c];
+      if (car === '.') continue;
+      briques.push({
+        x: MARGE_G + c * largColonne,
+        y: MARGE_H + r * (HAUT_BRIQUE + 8),
+        w: largColonne - 6,
+        h: HAUT_BRIQUE,
+        couleur: COULEURS[r % COULEURS.length],
+        vie: car === '*' ? 2 : 1,
+        points: (nbRangees - r) * 10,
+        apparition: r * nbColonnes + c
+      });
+    }
+  }
+}
+
+/* ---------- Vitesse de la balle (réglable) ---------- */
+let ajustVitesse = 0;                                   // réglage utilisateur, persistant
+const VITESSE_MIN = 3, VITESSE_MAX = 12;
+const BTN_MOINS = { x: 105, y: 547, r: 11, delta: -0.5 };
+const BTN_PLUS  = { x: 165, y: 547, r: 11, delta: +0.5 };
+
+function changerVitesse(delta) {
+  ajustVitesse = Math.max(-2.5, Math.min(4.5, ajustVitesse + delta));
+  balle.vitesse = Math.max(VITESSE_MIN, Math.min(VITESSE_MAX, balle.vitesse + delta));
+  if (!balle.collee) {
+    const norme = Math.hypot(balle.dx, balle.dy) || 1;
+    balle.dx = balle.dx / norme * balle.vitesse;
+    balle.dy = balle.dy / norme * balle.vitesse;
+  }
+  sons.mur();
+}
+
+function clicVitesse(x, y) {
+  for (const b of [BTN_MOINS, BTN_PLUS]) {
+    if (Math.hypot(x - b.x, y - b.y) <= b.r + 4) { changerVitesse(b.delta); return true; }
+  }
+  return false;
+}
+
+function reinitialiserBalle() {
+  balle.collee = true;
+  balle.trainee = [];
+  balle.dx = 0;
+  balle.dy = 0;
+  balle.vitesse = Math.max(VITESSE_MIN,
+    Math.min(VITESSE_MAX, Math.min(9, 5 + (niveau - 1) * 0.5) + ajustVitesse));
+}
+
+function lancerBalle() {
+  balle.collee = false;
+  const angle = (Math.random() - 0.5) * (Math.PI / 3);   // ±30° max
+  balle.dx = balle.vitesse * Math.sin(angle);
+  balle.dy = -balle.vitesse * Math.cos(angle);
+}
+
+function demarrerNiveau() {
+  creerBriques();
+  reinitialiserBalle();
+}
+
+function nouvellePartie(niveauChoisi) {
+  score = 0; vies = 3; niveau = niveauChoisi || 1;
+  demarrerNiveau();
+  etat = etats.JEU;
+}
+
+/* ---------- Cartes de sélection de niveau ---------- */
+const CARTES = [];
+(function calculerCartes() {
+  const w = 170, h = 158, gapX = 16, gapY = 18;
+  const x0 = (L - (4 * w + 3 * gapX)) / 2, y0 = 150;
+  for (let i = 0; i < 8; i++) {
+    CARTES.push({
+      x: x0 + (i % 4) * (w + gapX),
+      y: y0 + Math.floor(i / 4) * (h + gapY),
+      w, h, niveau: i + 1
+    });
+  }
+})();
+
+function clicMenu(x, y) {
+  for (const c of CARTES) {
+    if (x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h) {
+      sons.brique();
+      nouvellePartie(c.niveau);
+      return true;
+    }
+  }
+  return false;
+}
+
+/* ---------- Contrôles ---------- */
+const touches = {};
+let modeTactile = false;
+const souris = { x: L / 2, y: H / 2 };
+
+addEventListener('keydown', e => {
+  if (e.code === 'Space') {
+    e.preventDefault(); initAudio();
+    if (etat === etats.GAGNE || etat === etats.PERDU) { etat = etats.MENU; }
+    else if (etat === etats.JEU) lancerBalle();
+  }
+  if (e.key === 'p' || e.key === 'P') {
+    if (etat === etats.JEU) etat = etats.PAUSE;
+    else if (etat === etats.PAUSE) etat = etats.JEU;
+  }
+  // touches 1 à 8 : sélection directe du niveau depuis le menu
+  if (etat === etats.MENU && e.key >= '1' && e.key <= '8') {
+    initAudio();
+    sons.brique();
+    nouvellePartie(+e.key);
+  }
+  // touches + / - : vitesse de la balle en jeu ou en pause
+  if (etat === etats.JEU || etat === etats.PAUSE) {
+    if (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd') changerVitesse(0.5);
+    if (e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract') changerVitesse(-0.5);
+  }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') e.preventDefault();
+  touches[e.key] = true;
+});
+addEventListener('keyup', e => touches[e.key] = false);
+
+function positionCanvas(e) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: (e.clientX - rect.left) * (L / rect.width),
+    y: (e.clientY - rect.top) * (H / rect.height)
+  };
+}
+canvas.addEventListener('mousemove', e => {
+  const p = positionCanvas(e);
+  souris.x = p.x; souris.y = p.y;
+  if (etat !== etats.MENU) {
+    raquette.x = Math.max(0, Math.min(L - raquette.w, p.x - raquette.w / 2));
+  }
+});
+canvas.addEventListener('mousedown', e => {
+  initAudio();
+  const p = positionCanvas(e);
+  if (etat === etats.MENU) { clicMenu(p.x, p.y); }
+  else if (etat === etats.GAGNE || etat === etats.PERDU) etat = etats.MENU;
+  else if (clicVitesse(p.x, p.y)) { /* clic sur un bouton de vitesse */ }
+  else if (etat === etats.JEU) lancerBalle();
+});
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault(); modeTactile = true; initAudio();
+  const p = positionCanvas(e.touches[0]);
+  if (etat === etats.MENU) { clicMenu(p.x, p.y); return; }
+  if (clicVitesse(p.x, p.y)) return;
+  raquette.x = Math.max(0, Math.min(L - raquette.w, p.x - raquette.w / 2));
+  if (etat === etats.GAGNE || etat === etats.PERDU) etat = etats.MENU;
+  else if (etat === etats.JEU) lancerBalle();
+}, { passive: false });
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault(); modeTactile = true;
+  raquette.x = Math.max(0, Math.min(L - raquette.w, positionCanvas(e.touches[0]).x - raquette.w / 2));
+}, { passive: false });
+
+/* ---------- Effets visuels ---------- */
+function explosion(x, y, couleur, nombre = 14) {
+  for (let i = 0; i < nombre; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const vit = Math.random() * 4 + 1;
+    particules.push({
+      x, y,
+      vx: Math.cos(ang) * vit,
+      vy: Math.sin(ang) * vit - 1,
+      vie: 1,
+      taille: Math.random() * 4 + 2,
+      couleur
+    });
+  }
+}
+
+function majParticules() {
+  for (let i = particules.length - 1; i >= 0; i--) {
+    const p = particules[i];
+    p.x += p.vx; p.y += p.vy;
+    p.vy += 0.12;           // gravité
+    p.vie -= 0.025;
+    if (p.vie <= 0) particules.splice(i, 1);
+  }
+}
+
+function dessinerParticules() {
+  for (const p of particules) {
+    ctx.globalAlpha = Math.max(0, p.vie);
+    ctx.fillStyle = p.couleur;
+    ctx.fillRect(p.x - p.taille / 2, p.y - p.taille / 2, p.taille, p.taille);
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* ---------- Logique du jeu ---------- */
+function majRaquette() {
+  if (touches['ArrowLeft'])  raquette.x -= raquette.vitesse;
+  if (touches['ArrowRight']) raquette.x += raquette.vitesse;
+  raquette.x = Math.max(0, Math.min(L - raquette.w, raquette.x));
+}
+
+function majBalle() {
+  if (balle.collee) {
+    balle.x = raquette.x + raquette.w / 2;
+    balle.y = raquette.y - balle.r - 1;
+    return;
+  }
+
+  // traînée de la balle
+  balle.trainee.push({ x: balle.x, y: balle.y });
+  if (balle.trainee.length > 10) balle.trainee.shift();
+
+  balle.x += balle.dx;
+  balle.y += balle.dy;
+
+  // murs
+  if (balle.x - balle.r < 0) { balle.x = balle.r; balle.dx = Math.abs(balle.dx); sons.mur(); explosion(0, balle.y, '#48dbfb', 5); }
+  if (balle.x + balle.r > L) { balle.x = L - balle.r; balle.dx = -Math.abs(balle.dx); sons.mur(); explosion(L, balle.y, '#48dbfb', 5); }
+  if (balle.y - balle.r < 0) { balle.y = balle.r; balle.dy = Math.abs(balle.dy); sons.mur(); explosion(balle.x, 0, '#48dbfb', 5); }
+
+  // raquette
+  if (balle.dy > 0 &&
+      balle.y + balle.r >= raquette.y && balle.y + balle.r <= raquette.y + raquette.h + 10 &&
+      balle.x >= raquette.x - balle.r && balle.x <= raquette.x + raquette.w + balle.r) {
+    balle.y = raquette.y - balle.r;
+    // l'angle dépend du point d'impact sur la raquette
+    const impact = (balle.x - (raquette.x + raquette.w / 2)) / (raquette.w / 2);
+    const angle = impact * (Math.PI / 3);   // max 60°
+    balle.dx = balle.vitesse * Math.sin(angle);
+    balle.dy = -balle.vitesse * Math.cos(angle);
+    sons.raquette();
+    explosion(balle.x, raquette.y, '#feca57', 8);
+    secousses = Math.max(secousses, 3);
+  }
+
+  // briques
+  for (let i = briques.length - 1; i >= 0; i--) {
+    const b = briques[i];
+    if (balle.x + balle.r > b.x && balle.x - balle.r < b.x + b.w &&
+        balle.y + balle.r > b.y && balle.y - balle.r < b.y + b.h) {
+
+      // côté de la collision
+      const centreX = b.x + b.w / 2, centreY = b.y + b.h / 2;
+      const dx = (balle.x - centreX) / (b.w / 2);
+      const dy = (balle.y - centreY) / (b.h / 2);
+      if (Math.abs(dx) > Math.abs(dy)) balle.dx = dx > 0 ? Math.abs(balle.dx) : -Math.abs(balle.dx);
+      else balle.dy = dy > 0 ? Math.abs(balle.dy) : -Math.abs(balle.dy);
+
+      b.vie--;
+      if (b.vie <= 0) {
+        briques.splice(i, 1);
+        score += b.points;
+        explosion(b.x + b.w / 2, b.y + b.h / 2, b.couleur, 16);
+        secousses = Math.max(secousses, 4);
+        flashBrick = 1;
+        sons.brique();
+      } else {
+        score += 5;
+        explosion(balle.x, balle.y, '#ffffff', 6);
+        sons.mur();
+      }
+
+      // accélération progressive
+      if (score > 0 && score % 200 === 0 && balle.vitesse < 9) {
+        balle.vitesse += 0.3;
+        const norme = Math.hypot(balle.dx, balle.dy);
+        balle.dx = balle.dx / norme * balle.vitesse;
+        balle.dy = balle.dy / norme * balle.vitesse;
+      }
+      break;
+    }
+  }
+
+  // balle perdue
+  if (balle.y - balle.r > H) {
+    vies--;
+    sons.vie();
+    secousses = 8;
+    explosion(balle.x, H, '#ff6b6b', 20);
+    if (vies <= 0) {
+      meilleurScore = Math.max(meilleurScore, score);
+      etat = etats.PERDU;
+    } else {
+      reinitialiserBalle();
+    }
+  }
+
+  // toutes les briques détruites → niveau suivant ou victoire finale
+  if (briques.length === 0) {
+    meilleurScore = Math.max(meilleurScore, score);
+    if (niveau >= MOTIFS.length) { etat = etats.GAGNE; sons.gagne(); }
+    else { niveau++; sons.niveau(); demarrerNiveau(); }
+  }
+}
+
+/* ---------- Rendu ---------- */
+function dessinerFond(t) {
+  ctx.fillStyle = '#0d0d22';
+  ctx.fillRect(0, 0, L, H);
+  for (const e of etoiles) {
+    e.a += 0.02;
+    const alpha = 0.3 + Math.abs(Math.sin(e.a)) * 0.6;
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function dessinerHUD() {
+  ctx.fillStyle = '#feca57';
+  ctx.font = 'bold 18px "Segoe UI", Arial';
+  ctx.textAlign = 'left';
+  ctx.fillText('SCORE : ' + score, 20, 32);
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 16px "Segoe UI", Arial';
+  ctx.fillText('NIVEAU ' + niveau + ' / 8 — ' + MOTIFS[niveau - 1].nom, L / 2, 32);
+  ctx.font = 'bold 18px "Segoe UI", Arial';
+  ctx.textAlign = 'right';
+  ctx.fillText('VIES : ', L - 60, 32);
+  for (let i = 0; i < vies; i++) {
+    ctx.beginPath();
+    ctx.arc(L - 48 + i * 22, 26, 7, 0, Math.PI * 2);
+    ctx.fillStyle = '#ff6b6b';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(L - 48 + i * 22, 26, 7, -0.4, 1.6);
+    ctx.fillStyle = '#ffffff';
+    ctx.globalAlpha = 0.35;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+}
+
+function dessinerBriques(t) {
+  for (const b of briques) {
+    // animation d'apparition
+    const age = t / 30 - b.apparition * 0.02;
+    const pop = Math.min(1, Math.max(0.05, age));
+    const w = b.w * pop, h = b.h * pop;
+    const x = b.x + (b.w - w) / 2, y = b.y + (b.h - h) / 2;
+
+    // ombre
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    ctx.fillRect(x + 2, y + 3, w, h);
+    // corps
+    ctx.fillStyle = b.couleur;
+    ctx.fillRect(x, y, w, h);
+    // reflet
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillRect(x, y, w, 4);
+    // briques renforcées
+    if (b.vie > 1) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 3, y + 3, w - 6, h - 6);
+    }
+  }
+}
+
+function dessinerRaquette() {
+  // ombre lumineuse
+  const grad = ctx.createLinearGradient(raquette.x, raquette.y - 8, raquette.x, raquette.y + raquette.h + 4);
+  grad.addColorStop(0, 'rgba(72,219,251,0.5)');
+  grad.addColorStop(1, 'rgba(72,219,251,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(raquette.x, raquette.y - 8, raquette.w, raquette.h + 12);
+
+  ctx.fillStyle = raquette.couleur;
+  ctx.beginPath();
+  ctx.roundRect(raquette.x, raquette.y, raquette.w, raquette.h, 7);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.45)';
+  ctx.beginPath();
+  ctx.roundRect(raquette.x + 6, raquette.y + 2, raquette.w - 12, 4, 2);
+  ctx.fill();
+}
+
+function dessinerBalle() {
+  // traînée
+  for (let i = 0; i < balle.trainee.length; i++) {
+    const p = balle.trainee[i];
+    ctx.globalAlpha = (i / balle.trainee.length) * 0.35;
+    ctx.fillStyle = '#feca57';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, balle.r * (i / balle.trainee.length), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // halo
+  const halo = ctx.createRadialGradient(balle.x, balle.y, 2, balle.x, balle.y, balle.r * 3);
+  halo.addColorStop(0, 'rgba(254,202,87,0.5)');
+  halo.addColorStop(1, 'rgba(254,202,87,0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(balle.x, balle.y, balle.r * 3, 0, Math.PI * 2);
+  ctx.fill();
+
+  // balle
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(balle.x, balle.y, balle.r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.6)';
+  ctx.beginPath();
+  ctx.arc(balle.x - 2, balle.y - 2, balle.r * 0.4, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function dessinerVitesseUI() {
+  // libellé
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#8b8bb5';
+  ctx.font = '12px "Segoe UI", Arial';
+  ctx.fillText('VITESSE', 20, BTN_MOINS.y + 4);
+
+  for (const b of [BTN_MOINS, BTN_PLUS]) {
+    const survol = Math.hypot(souris.x - b.x, souris.y - b.y) <= b.r + 3;
+    // pastille du bouton
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+    ctx.fillStyle = survol ? 'rgba(72,219,251,0.35)' : 'rgba(255,255,255,0.12)';
+    ctx.fill();
+    ctx.strokeStyle = survol ? '#48dbfb' : 'rgba(255,255,255,0.45)';
+    ctx.lineWidth = survol ? 2 : 1.5;
+    ctx.stroke();
+    // symbole − ou +
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(b.x - 4, b.y);
+    ctx.lineTo(b.x + 4, b.y);
+    ctx.stroke();
+    if (b.delta > 0) {
+      ctx.beginPath();
+      ctx.moveTo(b.x, b.y - 4);
+      ctx.lineTo(b.x, b.y + 4);
+      ctx.stroke();
+    }
+  }
+
+  // valeur courante
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#feca57';
+  ctx.font = 'bold 13px "Segoe UI", Arial';
+  ctx.fillText(balle.vitesse.toFixed(1), 135, BTN_MOINS.y + 4.5);
+}
+
+function panneauCentral(titre, sousTitre, couleurTitre) {
+  ctx.fillStyle = 'rgba(10,10,26,0.75)';
+  ctx.fillRect(0, 0, L, H);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = couleurTitre;
+  ctx.font = 'bold 44px "Segoe UI", Arial';
+  ctx.fillText(titre, L / 2, H / 2 - 30);
+  ctx.fillStyle = '#c8c8e8';
+  ctx.font = '18px "Segoe UI", Arial';
+  ctx.fillText(sousTitre, L / 2, H / 2 + 15);
+}
+
+function dessiner(t) {
+  ctx.save();
+  // tremblement d'écran
+  if (secousses > 0) {
+    ctx.translate((Math.random() - 0.5) * secousses * 2, (Math.random() - 0.5) * secousses * 2);
+  }
+
+  dessinerFond(t);
+  dessinerHUD();
+  dessinerBriques(t);
+  dessinerRaquette();
+  dessinerBalle();
+  dessinerParticules();
+
+  // flash lors d'une brique cassée
+  if (flashBrick > 0) {
+    ctx.fillStyle = 'rgba(255,255,255,' + (flashBrick * 0.08) + ')';
+    ctx.fillRect(0, 0, L, H);
+  }
+
+  if (balle.collee && etat === etats.JEU) {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(254,202,87,' + (0.5 + Math.sin(t / 250) * 0.5) + ')';
+    ctx.font = '16px "Segoe UI", Arial';
+    ctx.fillText(modeTactile ? 'Touchez l\'écran pour lancer la balle' : 'Appuyez sur ESPACE pour lancer la balle', L / 2, raquette.y - 40);
+  }
+
+  if (etat === etats.MENU) {
+    ctx.fillStyle = 'rgba(10,10,26,0.82)';
+    ctx.fillRect(0, 0, L, H);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#48dbfb';
+    ctx.font = 'bold 46px "Segoe UI", Arial';
+    ctx.fillText('BREAK BREAKER', L / 2, 64);
+    ctx.fillStyle = '#feca57';
+    ctx.font = 'bold 20px "Segoe UI", Arial';
+    ctx.fillText('Choisissez votre niveau', L / 2, 104);
+    if (meilleurScore > 0) {
+      ctx.fillStyle = '#8b8bb5';
+      ctx.font = '14px "Segoe UI", Arial';
+      ctx.fillText('Meilleur score : ' + meilleurScore, L / 2, 128);
+    }
+
+    for (const carte of CARTES) {
+      const survol = souris.x >= carte.x && souris.x <= carte.x + carte.w &&
+                    souris.y >= carte.y && souris.y <= carte.y + carte.h;
+
+      // fond de la carte
+      ctx.fillStyle = survol ? 'rgba(72,219,251,0.20)' : 'rgba(255,255,255,0.06)';
+      ctx.beginPath();
+      ctx.roundRect(carte.x, carte.y, carte.w, carte.h, 10);
+      ctx.fill();
+      ctx.strokeStyle = survol ? '#48dbfb' : 'rgba(255,255,255,0.18)';
+      ctx.lineWidth = survol ? 2 : 1;
+      ctx.stroke();
+
+      // numéro du niveau
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#feca57';
+      ctx.font = 'bold 13px "Segoe UI", Arial';
+      ctx.fillText('NIVEAU ' + carte.niveau, carte.x + carte.w / 2, carte.y + 22);
+
+      // aperçu miniature du motif
+      const motif = MOTIFS[carte.niveau - 1].motif;
+      const nbR = motif.length, nbC = motif[0].length;
+      const cell = Math.min((carte.w - 26) / nbC, (carte.h - 56) / nbR);
+      const px = carte.x + carte.w / 2 - nbC * cell / 2;
+      const py = carte.y + 32;
+      for (let r = 0; r < nbR; r++) {
+        for (let c = 0; c < nbC; c++) {
+          const car = motif[r][c];
+          if (car === '.') continue;
+          ctx.fillStyle = car === '*' ? '#c8d6e5' : COULEURS[r % COULEURS.length];
+          ctx.fillRect(px + c * cell, py + r * cell, cell - 1.5, cell - 1.5);
+        }
+      }
+
+      // nom du niveau
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 17px "Segoe UI", Arial';
+      ctx.fillText(MOTIFS[carte.niveau - 1].nom, carte.x + carte.w / 2, carte.y + carte.h - 12);
+    }
+
+    ctx.fillStyle = 'rgba(255,255,255,' + (0.4 + Math.sin(t / 300) * 0.4) + ')';
+    ctx.font = '14px "Segoe UI", Arial';
+    ctx.fillText('Cliquez sur un niveau pour commencer — touches 1 à 8 au clavier', L / 2, 545);
+  }
+  else if (etat === etats.PAUSE) {
+    panneauCentral('PAUSE', 'Appuyez sur P pour reprendre', '#feca57');
+  }
+  else if (etat === etats.GAGNE) {
+    panneauCentral('VOUS AVEZ GAGNÉ ! 🏆', 'Score final : ' + score + ' — Bravo !', '#1dd1a1');
+    ctx.fillStyle = 'rgba(255,255,255,' + (0.4 + Math.sin(t / 300) * 0.4) + ')';
+    ctx.font = '16px "Segoe UI", Arial';
+    ctx.fillText('Cliquez pour revenir au menu', L / 2, H / 2 + 55);
+  }
+  else if (etat === etats.PERDU) {
+    panneauCentral('GAME OVER', 'Score final : ' + score + (score >= meilleurScore ? ' — Nouveau record !' : ''), '#ff6b6b');
+    ctx.fillStyle = 'rgba(255,255,255,' + (0.4 + Math.sin(t / 300) * 0.4) + ')';
+    ctx.font = '16px "Segoe UI", Arial';
+    ctx.fillText(modeTactile ? 'Touchez pour revenir au menu' : 'Cliquez pour revenir au menu', L / 2, H / 2 + 55);
+  }
+
+  // boutons de vitesse (en jeu et en pause), dessinés après les panneaux pour rester visibles
+  if (etat === etats.JEU || etat === etats.PAUSE) {
+    dessinerVitesseUI();
+  }
+
+  ctx.restore();
+}
+
+/* ---------- Boucle principale ---------- */
+function boucle(t) {
+  const survolBtn = (etat === etats.JEU || etat === etats.PAUSE) &&
+    [BTN_MOINS, BTN_PLUS].some(b => Math.hypot(souris.x - b.x, souris.y - b.y) <= b.r + 3);
+  canvas.style.cursor = (etat === etats.MENU || survolBtn) ? 'pointer' : 'none';
+  if (etat === etats.JEU) {
+    majRaquette();
+    majBalle();
+  }
+  majParticules();
+  if (secousses > 0) secousses = Math.max(0, secousses - 0.5);
+  if (flashBrick > 0) flashBrick = Math.max(0, flashBrick - 0.1);
+  dessiner(t);
+  requestAnimationFrame(boucle);
+}
+
+demarrerNiveau();
+etat = etats.MENU;
+requestAnimationFrame(boucle);
+</script>
+</body>
+</html>
